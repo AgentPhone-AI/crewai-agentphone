@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import Any, Optional, Type
 
@@ -37,10 +38,6 @@ class MakeCallInput(BaseModel):
     initial_greeting: Optional[str] = Field(
         default=None,
         description="Optional greeting the agent says when the call connects.",
-    )
-    model: str = Field(
-        default="gpt-4o-mini",
-        description="The LLM model to use for the conversation.",
     )
 
 
@@ -165,13 +162,20 @@ def _make_client(api_key: str | None) -> Any:
     return AgentPhone(api_key=api_key) if api_key else AgentPhone()
 
 
+def _to_plain(obj: Any) -> Any:
+    """json.dumps fallback: SDK models are dataclasses, often nested in lists."""
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        return dataclasses.asdict(obj)
+    if hasattr(obj, "model_dump"):
+        return obj.model_dump()
+    if hasattr(obj, "__dict__"):
+        return obj.__dict__
+    return str(obj)
+
+
 def _serialize(obj: Any) -> str:
     """Serialize an API response to a JSON string."""
-    if hasattr(obj, "model_dump"):
-        return json.dumps(obj.model_dump(), default=str)
-    if hasattr(obj, "__dict__"):
-        return json.dumps(obj.__dict__, default=str)
-    return json.dumps(obj, default=str)
+    return json.dumps(obj, default=_to_plain)
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +217,6 @@ class AgentPhoneMakeCall(BaseTool):
         to_number: str,
         topic: str,
         initial_greeting: Optional[str] = None,
-        model: str = "gpt-4o-mini",
     ) -> str:
         client = _make_client(self.api_key)
         result = client.calls.make_conversation(
@@ -221,7 +224,6 @@ class AgentPhoneMakeCall(BaseTool):
             to_number=to_number,
             topic=topic,
             initial_greeting=initial_greeting,
-            model=model,
         )
         return _serialize(result)
 
@@ -347,11 +349,11 @@ class AgentPhoneCreateAgent(BaseTool):
         if description is not None:
             kwargs["description"] = description
         if system_prompt is not None:
-            kwargs["systemPrompt"] = system_prompt
+            kwargs["system_prompt"] = system_prompt
         if voice is not None:
             kwargs["voice"] = voice
         if voice_mode is not None:
-            kwargs["voiceMode"] = voice_mode
+            kwargs["voice_mode"] = voice_mode
         result = client.agents.create(**kwargs)
         return _serialize(result)
 
